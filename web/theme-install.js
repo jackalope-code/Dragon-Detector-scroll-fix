@@ -1,11 +1,12 @@
-import {BadgeSerial} from './serial.js?v=0.14.7-143c';
+import {BadgeSerial} from './serial.js?v=0.14.12';
 import {deviceQuery} from './device-query.js';
-import {parseBadgeInfo} from './firmware-compat.js?v=0.14.7-143c';
-import {connectedProfile} from './board-profiles.js?v=0.14.7-143c';
+import {parseBadgeInfo} from './firmware-compat.js?v=0.14.12';
+import {connectedProfile} from './board-profiles.js?v=0.14.12';
 import {hasPersonalThemes,uploadTheme} from './theme-transfer.js';
 import {decodeTheme} from './theme-codec.js';
 
 export async function installPersonalTheme(port,board,bytes,onProgress=()=>{}, {makeLink=p=>new BadgeSerial(p)}={}){
+  if(board==='waveshare_206')throw new Error('Theme Studio support for rectangular displays is deferred.');
   decodeTheme(bytes);
   const link=makeLink(port);
   try{

@@ -56,9 +56,13 @@ static const WatchPalette watches[]={
   {"Argyle",0xf5f5f2,0x111417,0x111417,0x525e65,true},
   {"Law Lock Tools",0xffffff,0x074567,0x008bc9,0x376783,true},
   {"Moki",0x000000,0xe2ffdd,0x34ff16,0x9dcf99,true},
-  {"44Delta",0x000000,0xe0f7fa,0x00dce4,0x9dbec5,true}
+  {"44Delta",0x000000,0xe0f7fa,0x00dce4,0x9dbec5,true},
+  {"DAGNAZTY DARK",0x050505,0xf2ead8,0xe8323f,0x6e1a22,true},
+  {"DAGNAZTY DIGITAL",0xf7f7f5,0x101010,0xa3121f,0x73736d,false},
+  {"DAGNAZTY DARK DIGITAL",0x050505,0xf2ead8,0xe8323f,0x6e1a22,false},
+  {"LockpickingVlad",0x070708,0xffedcb,0xf0ce83,0xb5955f,true}
 };
-static constexpr uint8_t WatchFaces[]={0,1,2,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,44,45,46,47,48};
+static constexpr uint8_t WatchFaces[]={0,1,2,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,44,45,46,47,48,49,50,51,dragon::VladWatch};
 static constexpr unsigned WatchCount=sizeof(WatchFaces)/sizeof(WatchFaces[0]);
 static bool watchFaceAllowed(unsigned face){if(face==dragon::PersonalWatchId&&!personalThemeReady())return false;for(auto id:WatchFaces)if(id==face)return true;return false;}
 static unsigned watchFacePosition(){for(unsigned i=0;i<WatchCount;++i)if(WatchFaces[i]==watchFace)return i;return 0;}
@@ -242,7 +246,6 @@ static void watchBinary(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool valid)
   watchText(ctx,"M",m.x-10,m.y-6,20,F12,0xffffff);watchText(ctx,"S",s.x-10,s.y-6,20,F12,0xffffff);
   for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?0xffffff:0x555555);
 }
-#include "pick_hands.inc"
 template<size_t N,size_t T> static void watchPick(lv_draw_ctx_t* ctx,float turns,const lv_point_t (&profile)[N],const uint8_t (&triangles)[T][3],bool minute,float scale=1.f){
   auto point=[turns,scale](int along,int across){return watchHandPoint(turns,lroundf(along*scale),lroundf(across*scale));};
   lv_point_t points[N];for(unsigned i=0;i<N;++i)points[i]=point(profile[i].x,profile[i].y);
@@ -282,8 +285,14 @@ static void watchCovert(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool valid)
 #include "lpl_watch.inc"
 #include "containment_watch.inc"
 #include "cyber_runner_watch.inc"
+#ifdef BOARD_WAVESHARE_206
+#include "rectangular_watch.inc"
+#endif
 static void watchDraw(lv_event_t* e){
   auto* ctx=lv_event_get_draw_ctx(e);const auto& p=watches[watchFace];dragon::Calendar d;clockLocal(d);bool valid=wallTime()!=0;char text[64];
+#ifdef BOARD_WAVESHARE_206
+  rectangularWatch(ctx,p,d,valid);return;
+#endif
   if(watchFace==0){
     // Reuse the startup asset: the emblem remains unobscured by hands or text.
     watchLogo(ctx,boot_dragon_logo,28);
@@ -297,7 +306,10 @@ static void watchDraw(lv_event_t* e){
   if(watchFace==dragon::PersonalWatchId){personalThemeClock(ctx,d,valid);return;}
   if(watchFace==MuldersRevengeWatch){muldersWatch(ctx,d,valid);return;}
   if(watchFace==LawLockToolsWatch){lltWatch(ctx,d,valid);return;}
+  if(watchFace==dragon::VladWatch){vladWatch(ctx,d,valid);return;}
   if(watchFace==Delta44Watch){delta44Watch(ctx,d,valid);return;}
+  if(watchFace==26||watchFace==DagNaztyDarkWatch){dagWatch(ctx,d,valid,watchFace==DagNaztyDarkWatch);return;}
+  if(watchFace==DagDigitalWatch||watchFace==DagDarkDigitalWatch){dagDigitalWatch(ctx,d,valid,watchFace==DagDarkDigitalWatch);return;}
   if(watchFace==MokiWatch){mokiWatch(ctx,d,valid);return;}
   if(watchFace==ArgyleWatch){argyleWatch(ctx,d,valid);return;}
   if(watchFace==VectorPotentialWatch){vpWatch(ctx,d,valid);return;}
@@ -316,7 +328,7 @@ static void watchDraw(lv_event_t* e){
   if(watchFace==12){watchCovert(ctx,d,valid);return;}
   watchRing(ctx,177,p.muted,2);watchRing(ctx,173,p.accent,2);watchRing(ctx,168,p.muted);watchRing(ctx,164,p.muted);for(int i=0;i<120;++i)watchRay(ctx,i/120.f,170,171,p.muted);
 
-  if(watchFace==13)watchAwok(ctx);else if(watchFace==14)watchBaph(ctx);else if(watchFace==15)watchWdg(ctx);else if(watchFace==16)watchGhost(ctx);else if(watchFace==17)watchN3rd(ctx);else if(watchFace==18)watchHale(ctx);else if(watchFace==19)watchWave(ctx);else if(watchFace==20)watchM5(ctx);else if(watchFace==21)watchLab(ctx);else if(watchFace==22)watchSasquach(ctx);else if(watchFace==23)watchNyan(ctx);else if(watchFace==24)watchDmac(ctx);else if(watchFace==25)watchSeeed(ctx);else if(watchFace==26)watchDag(ctx);else if(watchFace==9||watchFace==11)watchToool(ctx,p);else if(watchFace==1)watchValley(ctx,p);else if(watchFace==8)watchMechanism(ctx,p);
+  if(watchFace==13)watchAwok(ctx);else if(watchFace==14)watchBaph(ctx);else if(watchFace==15)watchWdg(ctx);else if(watchFace==16)watchGhost(ctx);else if(watchFace==17)watchN3rd(ctx);else if(watchFace==18)watchHale(ctx);else if(watchFace==19)watchWave(ctx);else if(watchFace==20)watchM5(ctx);else if(watchFace==21)watchLab(ctx);else if(watchFace==22)watchSasquach(ctx);else if(watchFace==23)watchNyan(ctx);else if(watchFace==24)watchDmac(ctx);else if(watchFace==25)watchSeeed(ctx);else if(watchFace==9||watchFace==11)watchToool(ctx,p);else if(watchFace==1)watchValley(ctx,p);else if(watchFace==8)watchMechanism(ctx,p);
   else if(watchFace==0){watchRing(ctx,119,0x332c23);watchRing(ctx,116,0x211e19);for(int i=0;i<48;++i)watchRay(ctx,i/48.f,109,112,0x2e2921);watchLogo(ctx,radar_logo,78);}
   else {watchLogo(ctx,radar_logo_marauder,75);for(int side:{-1,1}){int x=180+side*135;watchLine(ctx,x,146,x,213,p.muted);watchLine(ctx,x,146,x-side*12,146,p.accent);watchLine(ctx,x,213,x-side*12,213,p.accent);}}
   watchIndices(ctx,p);
@@ -334,14 +346,13 @@ static void watchDraw(lv_event_t* e){
       else if(watchFace==19){watchDauphine(ctx,hours,91,9,0xd8f79c,0x63862d);watchDauphine(ctx,minutes,121,6,0xffffff,0x8eaaa1);}
       else if(watchFace==20){watchDauphine(ctx,hours,91,9,0x92ddff,0x287cac);watchDauphine(ctx,minutes,121,6,0xffffff,0x99abb7);}
       else if(watchFace==25){watchDauphine(ctx,hours,90,8,0xc3e966,0x648a2c);watchDauphine(ctx,minutes,121,6,0xffffff,0x719b9f);}
-      else if(watchFace==26){watchDauphine(ctx,hours,88,8,0x343434,0x090909);watchDauphine(ctx,minutes,120,5,0x656560,0x151515);}
       else if(watchFace==24){dmacPick(ctx,hours,false);dmacPick(ctx,minutes,true);}
       else if(watchFace==22){sasquachArm(ctx,hours,82,false);sasquachArm(ctx,minutes,117,true);}
       else if(watchFace==17){watchDauphine(ctx,hours,91,10,0xffe5a3,0x9e7735);watchDauphine(ctx,minutes,121,7,0xffffff,0x9b9ca1);}
       else if(watchFace==15){watchDauphine(ctx,hours,88,8,0xec87f0,0x7a246e);watchDauphine(ctx,minutes,120,5,0xe9fcff,0x32a9bc);}
       else if(watchFace==0||watchFace==5||watchFace==6||watchFace==14){watchOrnateHand(ctx,hours,83,p.ink,p.bg);watchOrnateHand(ctx,minutes,117,p.accent,p.bg);}
       else {watchSpear(ctx,hours,84,7,p.bg,p.bg);watchSpear(ctx,minutes,118,5,p.bg,p.bg);watchSpear(ctx,hours,82,5,p.ink,p.accent);watchSpear(ctx,minutes,116,3,p.ink,p.accent);}
-      if(watchFace==22||watchFace==24||watchFace==26){auto second=watchPolar(d.second/60.f,163);disc(ctx,S(second.x),S(second.y),S(2),p.accent);}
+      if(watchFace==22||watchFace==24){auto second=watchPolar(d.second/60.f,163);disc(ctx,S(second.x),S(second.y),S(2),p.accent);}
       else {watchHand(ctx,d.second/60.f,131,25,1,p.accent);auto counter=watchPolar(d.second/60.f,-23);watchCircle(ctx,counter.x,counter.y,3,p.accent);}
       disc(ctx,CENTER,CENTER,S(7),p.bg);disc(ctx,CENTER,CENTER,S(5),p.accent);disc(ctx,CENTER,CENTER,S(2),p.ink);
     }else watchText(ctx,"SET YOUR TIME",70,169,220,F16,p.ink);
@@ -353,19 +364,40 @@ static void watchDraw(lv_event_t* e){
   }
   for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?p.accent:p.muted);
 }
-static void chooseWatch(int delta){do{watchFace=WatchFaces[(watchFacePosition()+WatchCount+delta)%WatchCount];}while(!watchFaceAllowed(watchFace));settings.putUChar("watch-face",watchFace);pending=Clock;page=Boot;}
+static void chooseWatch(int steps){
+  const int direction=steps<0?-1:1;
+  while(steps){
+    do{watchFace=WatchFaces[(watchFacePosition()+WatchCount+direction)%WatchCount];}while(!watchFaceAllowed(watchFace));
+    steps-=direction;
+  }
+  settings.putUChar("watch-face",watchFace);pending=Clock;page=Boot;
+}
+#ifndef BOARD_WAVESHARE_P4_KNOB
 static void watchGesture(lv_event_t*){
   auto* input=lv_indev_get_act();if(!input)return;auto direction=lv_indev_get_gesture_dir(input);if(direction==LV_DIR_LEFT)chooseWatch(1);else if(direction==LV_DIR_RIGHT)chooseWatch(-1);else if(direction==LV_DIR_BOTTOM)go(Menu);lv_indev_wait_release(input);
 }
+#endif
 static void buildWatch(){
   dismissNotice();const auto& p=watches[watchFace];lv_obj_set_style_bg_color(root,color(watchFace==dragon::PersonalWatchId?personalTheme().bg:p.bg),0);watchFrameAt=millis();
   watchDial=lv_obj_create(root);lv_obj_remove_style_all(watchDial);lv_obj_set_size(watchDial,SCREEN_RES,SCREEN_RES);lv_obj_clear_flag(watchDial,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_GESTURE_BUBBLE);
-  lv_obj_add_event_cb(watchDial,watchDraw,LV_EVENT_DRAW_MAIN,nullptr);lv_obj_add_event_cb(watchDial,watchGesture,LV_EVENT_GESTURE,nullptr);
+  lv_obj_add_event_cb(watchDial,watchDraw,LV_EVENT_DRAW_MAIN,nullptr);
+#ifndef BOARD_WAVESHARE_P4_KNOB
+  lv_obj_add_event_cb(watchDial,watchGesture,LV_EVENT_GESTURE,nullptr);
+#endif
   if(watchFace==27){pigFrameAt=millis();pigNextAt=millis();lv_obj_add_event_cb(watchDial,pigTap,LV_EVENT_CLICKED,nullptr);}
-  bool compact=watchFace==0||watchFace==10||watchFace==12||watchFace==27||watchFace==28||watchFace>=29;int y=watchFace==0?316:watchFace==27?315:(watchFace==12||watchFace==28||watchFace>=29)?326:watchFace==10?317:279,h=(watchFace==0||watchFace==12||watchFace==28||watchFace>=29)?21:27;
+#ifdef BOARD_WAVESHARE_206
+  const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
+  lv_obj_set_size(watchDial,width,height);
+  const char* names[]={"SETTINGS","TOOLS"};const int actions[]={160,2};
+  for(int i=0;i<2;++i){auto* b=button(watchDial,names[i],0,0,100,30,actions[i]);lv_obj_set_pos(b,18+i*(width/2-6),height-48);lv_obj_set_size(b,(width-48)/2,36);lv_obj_set_style_bg_color(b,color(p.bg),0);lv_obj_set_style_border_color(b,color(p.muted),0);lv_obj_set_style_text_color(lv_obj_get_child(b,0),color(p.ink),0);}
+  return;
+#endif
+  // DagNazty dials keep the wide button pair above their six o'clock fangs.
+  const bool dagDial=watchFace==26||watchFace==DagNaztyDarkWatch||watchFace==DagDigitalWatch||watchFace==DagDarkDigitalWatch;
+  bool compact=!dagDial&&(watchFace==0||watchFace==10||watchFace==12||watchFace==27||watchFace==28||watchFace>=29);int y=dagDial?279:watchFace==0?316:watchFace==27?315:(watchFace==12||watchFace==28||watchFace>=29)?326:watchFace==10?317:279,h=!dagDial&&(watchFace==0||watchFace==12||watchFace==28||watchFace>=29)?21:27;
   auto* b=button(watchDial,watchFace==27?"[+]":LV_SYMBOL_SETTINGS,watchFace==27?126:compact?145:108,y,watchFace==27?48:compact?34:44,h,160);auto* home=button(watchDial,watchFace==27?"[=]":LV_SYMBOL_LIST,watchFace==27?186:compact?181:208,y,watchFace==27?48:compact?34:44,h,2);
   for(auto* o:{b,home}){
-    if(watchFace>=29)lv_obj_set_y(o,S(watchFace==LawLockToolsWatch?310:watchFace>=34?326:310));
+    if(watchFace>=29&&!dagDial)lv_obj_set_y(o,S(watchFace==LawLockToolsWatch?310:watchFace>=34?326:310));
     lv_obj_set_style_pad_all(o,0,0);lv_obj_set_style_bg_opa(o,LV_OPA_TRANSP,0);lv_obj_set_style_border_width(o,0,0);
     auto* icon=lv_obj_get_child(o,0);lv_obj_set_style_text_font(icon,uiFont(F12),0);lv_obj_set_style_text_color(icon,color(watchFace==dragon::PersonalWatchId?themeUiColors(dragon::PersonalThemeId).muted:p.muted),0);lv_obj_center(icon);
   }
@@ -400,6 +432,12 @@ static void updateTimerOrbit(uint64_t elapsed){
   }
 }
 static void buildChronographFrame(){
+#ifdef BOARD_WAVESHARE_206
+  auto* panel=lv_obj_create(root);lv_obj_remove_style_all(panel);lv_obj_set_size(panel,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));lv_obj_clear_flag(panel,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(panel,[](lv_event_t* e){const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);panelBox(lv_event_get_draw_ctx(e),12,12,w-24,h-24,uiColors().bg,uiColors().border,10);},LV_EVENT_DRAW_MAIN,nullptr);
+  return;
+#endif
+
   auto* frame=lv_obj_create(root);lv_obj_remove_style_all(frame);lv_obj_set_size(frame,SCREEN_RES,SCREEN_RES);lv_obj_clear_flag(frame,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(frame,[](lv_event_t* e){auto* ctx=lv_event_get_draw_ctx(e);watchRing(ctx,174,uiColors().border);watchRing(ctx,168,uiColors().raised);watchLine(ctx,126,177,234,177,uiColors().accent);
     if(radarTheme==dragon::PersonalThemeId&&page==Stopwatch){watchLogo(ctx,*personalThemeLogo(),20);watchText(ctx,locksport()?"LOCKSPORT TIMER":"CHRONOGRAPH",48,74,264,F20,uiColors().accent);}
@@ -415,6 +453,7 @@ static void buildChronographFrame(){
     }
     if(lpu()&&page==Stopwatch){watchLogo(ctx,radar_logo_lpu,14);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}
     if(lawLockTools()&&page==Stopwatch){lltArtwork(ctx,radar_logo_llt,59);watchText(ctx,"LOCKSPORT TIMER",48,90,264,F16,LltInk);}
+    if(radarTheme==dragon::VladTheme&&page==Stopwatch){themeArtwork(ctx,vladSeal,18);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}
     if(delta44()&&page==Stopwatch){themeArtwork(ctx,watch_logo_delta44,26);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}
     if(moki()&&page==Stopwatch){themeArtwork(ctx,radar_logo_moki,19);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}
     if(argyle()&&page==Stopwatch){argyleArtwork(ctx,radar_logo_argyle,20);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}

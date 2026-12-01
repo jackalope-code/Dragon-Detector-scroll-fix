@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {builtProfiles} from './built-boards.js';
 import assert from 'node:assert/strict';
 import {crc32,encodeBadge,cropGeometry,fitCircleZoom} from '../web/badge-codec.js';
 import {BadgeSerial} from '../web/serial.js';
@@ -10,6 +11,9 @@ import {readFileSync} from 'node:fs';
 import {boardProfiles,connectedProfile,validateManifest,supportsBadge} from '../web/board-profiles.js';
 import {badgeTransform,fitBadgeZoom,panFromPointer,rescalePan,badgeTextLayout,drawBadgeText} from '../web/badge-editor.js';
 import {deviceQuery} from '../web/device-query.js';
+import {exportLog} from '../web/ble-lab.js';
+import {exportCapture} from '../web/recon-transfer.js';
+import {readNotebook} from '../web/notebook.js';
 
 test('stalled settings query retries safely and recovers the studio connection',async()=>{
   const writes=[];let attempts=0;
@@ -32,13 +36,15 @@ test('studio reads both legacy paged and 0.9.6+ single-screen radar settings',as
     const link={async write(command){assert.equal(command,'radar status');},async wait(match){const response=`RADAR_SETTINGS theme=2 labels=1 recent=1 ${tail}`;assert.ok(match(response));return response;}};
     assert.deepEqual(await readRadarSettings(link),{theme:'gold',labels:true,recent:true});
   }
-  const invalid={async write(){},async wait(){return 'RADAR_SETTINGS theme=46 labels=1 recent=1 pages=1 plotted=0 primary=-1';}};
+  const vlad={async write(){},async wait(){return 'RADAR_SETTINGS theme=49 labels=1 recent=1 pages=1 plotted=2 primary=-1 touches=0 hits=0 selected=0';}};
+  assert.deepEqual(await readRadarSettings(vlad),{theme:'lockpickingvlad',labels:true,recent:true});
+  const invalid={async write(){},async wait(){return 'RADAR_SETTINGS theme=50 labels=1 recent=1 pages=1 plotted=0 primary=-1';}};
   await assert.rejects(readRadarSettings(invalid),/Invalid radar settings/);
 });
 
 test('badge text stays inside the circular screen at extreme positions and font sizes',()=>{
   assert.deepEqual(badgeTextLayout('',466),[]);
-  for(const size of [240,360,466,480])for(const fontPercent of [4,7,14])for(const yPercent of [0,12,50,88,100]){
+  for(const size of [240,360,410,466,480])for(const fontPercent of [4,7,14])for(const yPercent of [0,12,50,88,100]){
     const lines=badgeTextLayout('BWM\nDragon Detector\nA long message that must fit\nignored',size,{fontPercent,yPercent});
     assert.equal(lines.length,3);
     for(const line of lines){
@@ -100,7 +106,7 @@ test('Community themes require firmware 0.13.6 while preserving older branded th
 });
 
 test('radar settings read back every write, including when USB acknowledgment is held',async()=>{
-  const themes=['dragon','green','gold','valleytech','biscuit','marauder','toool','church','toool-dark','covert','awok','baph0mau5','wdgwars','ghoststrats','n3rdsec','halehound','waveshare','m5stack','lab5','sasquach','nyan','dmac','seeed','dagnazty','octo-pig','deflock','lpl','ghostbusters','lpu','hackazillarex','m33k-t3ch','capsule-corp','sparrows','dzaz','custom','can-commander','ogg','xombi','muldersrevenge','mitm',null,'vectorpotential','argyle','lawlocktools','moki','44delta'];
+  const themes=['dragon','green','gold','valleytech','biscuit','marauder','toool','church','toool-dark','covert','awok','baph0mau5','wdgwars','ghoststrats','n3rdsec','halehound','waveshare','m5stack','lab5','sasquach','nyan','dmac','seeed','dagnazty','octo-pig','deflock','lpl','ghostbusters','lpu','hackazillarex','m33k-t3ch','capsule-corp','sparrows','dzaz','custom','can-commander','ogg','xombi','muldersrevenge','mitm',null,'vectorpotential','argyle','lawlocktools','moki','44delta','dagnazty-dark','dagnazty-digital','dagnazty-dark-digital','lockpickingvlad'];
   for(const [index,theme] of themes.entries()){
     if(theme===null)continue;
     const writes=[];let current={theme:index,labels:0,recent:1};
@@ -113,10 +119,10 @@ test('radar settings read back every write, including when USB acknowledgment is
   let writes=[];const link={write:async s=>writes.push(s),wait:async()=> 'RADAR_SETTINGS theme=0 labels=1 recent=0 pages=1 plotted=6 primary=-1'};
   await assert.rejects(saveRadarSettings(link,{theme:'unknown',labels:true,recent:true}),/Invalid/);assert.equal(writes.length,0);
   await assert.rejects(saveRadarSettings(link,{theme:'green',labels:true,recent:true}),/not saved/);assert.deepEqual(writes,['radar theme green','radar status','radar status']);
-  for(const theme of ['46','99','100','00','-1']){link.wait=async()=> 'RADAR_SETTINGS theme='+theme+' labels=1 recent=0 pages=1 plotted=6 primary=-1';await assert.rejects(readRadarSettings(link),/Invalid radar settings/);}
+  for(const theme of ['50','99','100','00','-1']){link.wait=async()=> 'RADAR_SETTINGS theme='+theme+' labels=1 recent=0 pages=1 plotted=6 primary=-1';await assert.rejects(readRadarSettings(link),/Invalid radar settings/);}
 });
 test('CRC matches firmware IEEE CRC-32 wire contract',()=>assert.equal(crc32(new TextEncoder().encode('123456789')),0xcbf43926));
-for(const size of [240,360,466,480])test(`DDB1 ${size}: header, exact size and RGB565 byte order`,()=>{
+for(const size of [240,360,410,466,480])test(`DDB1 ${size}: header, exact size and RGB565 byte order`,()=>{
   const p=new Uint8Array(size*size*4);p.set([255,0,0,255,0,255,0,255,0,0,255,255]);const b=encodeBadge(p,size);
   assert.equal(b.length,8+size*size*2);assert.deepEqual([...b.slice(0,8)],[68,68,66,49,size&255,size>>8,size&255,size>>8]);
   assert.deepEqual([...b.slice(8,14)],[248,0,7,224,0,31]);
@@ -136,6 +142,20 @@ function mockPort(){
   let controller;const writes=[];
   return {writes,open:async()=>{},close:async()=>{},readable:new ReadableStream({start(c){controller=c;}}),writable:new WritableStream({write(b){writes.push(b);}}),emit(text){controller.enqueue(new TextEncoder().encode(text));},end(){controller.close();}};
 }
+test('native composite CDC asserts modem lines without resetting bridge boards',async()=>{
+  for(const info of [{usbVendorId:0x303a,usbProductId:2},{usbVendorId:0x303a,usbProductId:0x1001},{usbVendorId:0x1a86,usbProductId:0x55d4}]){
+    const port=mockPort(),signals=[];port.getInfo=()=>info;port.setSignals=async value=>signals.push(value);
+    const serial=new BadgeSerial(port);await serial.open();
+    assert.deepEqual(signals,info.usbProductId===2?[{dataTerminalReady:true,requestToSend:true}]:[]);
+    port.emit('CLOCK_OK\n');assert.equal(await serial.wait(line=>line==='CLOCK_OK'),'CLOCK_OK');await serial.close();
+  }
+});
+test('native CDC signal setup failure closes the port before taking stream locks',async()=>{
+  const port=mockPort();let closed=false;port.getInfo=()=>({usbVendorId:0x303a,usbProductId:2});
+  port.setSignals=async()=>{throw new Error('signals failed');};port.close=async()=>{closed=true;};
+  await assert.rejects(new BadgeSerial(port).open(),/signals failed/);
+  assert.equal(closed,true);assert.equal(port.readable.locked,false);assert.equal(port.writable.locked,false);
+});
 test('USB reader handles fragmented ACKs, ignores health lines, and keeps early responses',async()=>{
   const port=mockPort(),serial=new BadgeSerial(port);await serial.open();
   port.emit('HEALTH unrelated\nBADGE_AC');port.emit('K 10\nBADGE_OK\n');
@@ -143,6 +163,31 @@ test('USB reader handles fragmented ACKs, ignores health lines, and keeps early 
   assert.equal(await serial.wait(s=>s==='BADGE_OK'),'BADGE_OK');
   await serial.write('badge info');assert.equal(new TextDecoder().decode(port.writes[0]),'badge info\n');
   await serial.close();
+});
+test('USB refusal from a running wardriving node fails at once with a plain reason',async()=>{
+  const port=mockPort(),serial=new BadgeSerial(port);await serial.open();
+  await serial.write('radar set theme 3');const waiting=serial.wait(s=>s.startsWith('RADAR_OK'));
+  port.emit('NODE_BUSY stop the node first: node stop\n');
+  await assert.rejects(waiting,error=>/wardriving node is running/.test(error.message)&&!/timed out/.test(error.message));
+  // A refusal left over from an earlier command does not fail the next one.
+  port.emit('NODE_BUSY stop the node first: node stop\n');await new Promise(r=>setTimeout(r,5));
+  await serial.write('badge info');const next=serial.wait(s=>s.startsWith('BADGE_INFO'));
+  port.emit('BADGE_INFO ok\n');assert.equal(await next,'BADGE_INFO ok');
+  await serial.close();
+});
+test('streamed downloads stop at once when a wardriving node refuses them',async()=>{
+  const busy=/wardriving node is running/;
+  for(const start of [l=>readHistory(l,5000),l=>exportLog(l),l=>exportCapture(l,'wifi-0000abcd.pcap'),l=>readNotebook(l,'probes')]){
+    const port=mockPort(),serial=new BadgeSerial(port);await serial.open();
+    const started=Date.now(),pending=start(serial);await new Promise(r=>setTimeout(r,5));
+    port.emit('NODE_BUSY stop the node first: node stop\n');
+    await assert.rejects(pending,busy);assert.ok(Date.now()-started<2000);await serial.close();
+  }
+});
+test('a node refusal left from an earlier command does not fail a read-only query',async()=>{
+  let attempts=0;const writes=[];
+  const link={async write(c){writes.push(c);},async wait(match){if(++attempts===1)throw new Error('A wardriving node is running on the board. Leave it from the node screen on the device, or send node stop, then try again.');const r='CLOCK_STATUS rtc=0 valid=1 epoch=5 offset=-300';assert.ok(match(r));return r;}};
+  assert.match(await deviceQuery(link,'clock status',s=>s.startsWith('CLOCK_STATUS ')),/^CLOCK_STATUS/);assert.deepEqual(writes,['clock status','clock status']);
 });
 test('USB disconnect rejects a pending transfer and permits cleanup',async()=>{
   const port=mockPort(),serial=new BadgeSerial(port);await serial.open();
@@ -216,7 +261,7 @@ test('same-resolution boards are distinguished by exact USB identity',()=>{
 });
 
 test('flasher rejects wrong boards, partitions, remote paths and destructive update manifests',()=>{
- for(const [board,p] of Object.entries(boardProfiles))for(const mode of ['factory','update']){
+ for(const [board,p] of Object.entries(builtProfiles))for(const mode of ['factory','update']){
   const parts=[{path:'bootloader.bin',offset:0},{path:'partitions.bin',offset:0x8000},{path:'boot_app0.bin',offset:0xe000},{path:'firmware.bin',offset:0x10000}];
   if(mode==='factory')parts.push({path:'littlefs.bin',offset:p.filesystemOffset});
   const good={name:`Dragon Detector — ${p.firmwareName} (${mode})`,version:p.minVersion||'0.9.4',new_install_prompt_erase:!!p.minVersion||mode==='factory',...(p.minVersion?{new_install_improv_wait_time:0}:{}),builds:[{chipFamily:'ESP32-S3',parts}]};
@@ -232,13 +277,13 @@ test('flasher rejects wrong boards, partitions, remote paths and destructive upd
 });
 
 test('rotated and mirrored badge fits preserve every image corner within the safe circle',()=>{
- for(const size of [240,360,466,480])for(const [w,h] of [[800,400],[400,800],[466,466],[2000,50]])for(const turns of [-1,0,1,2,3,4])for(const mirror of [false,true]){
+ for(const size of [240,360,410,466,480])for(const [w,h] of [[800,400],[400,800],[466,466],[2000,50]])for(const turns of [-1,0,1,2,3,4])for(const mirror of [false,true]){
   const g=badgeTransform(w,h,size,{zoom:fitBadgeZoom(w,h,size,turns),turns,mirror});
   for(const x of [-w/2,w/2])for(const y of [-h/2,h/2]){
    const dx=g.scale*(x*g.mirror*Math.cos(g.angle)-y*Math.sin(g.angle)),dy=g.scale*(x*g.mirror*Math.sin(g.angle)+y*Math.cos(g.angle));
    assert.ok(Math.hypot(dx,dy)<=size*.47+1e-8);
   }
-  const fill=badgeTransform(w,h,size,{turns});assert.ok(w*fill.scale>=size&&h*fill.scale>=size);
+  const fill=badgeTransform(w,h,size,{turns});assert.ok(w*fill.scale>=size-1e-8&&h*fill.scale>=size-1e-8);
  }
 });
 
@@ -284,18 +329,17 @@ test('MITM theme is offered only on compatible firmware',async()=>{
   for(const v of ['0.13.24','0.13.25','0.13.026','0.13.26junk',''])assert.equal(hasMitmTheme(v),false);
 });
 
-test('retired theme is absent from active controls and 44 built-in choices match firmware IDs',async()=>{
+test('firmware keeps its retired theme slot and the flasher exposes only the personal theme editor',async()=>{
   const compat=await import('../web/firmware-compat.js');
   assert.equal('hasHypnoticTheme' in compat,false);
   const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
-  const select=html.match(/<select id="radar-theme">([\s\S]*?)<\/select>/)[1];
-  const options=[...select.matchAll(/<option\b[^>]*\bvalue="([^"]+)"/g)].map(m=>m[1]);
+  assert.doesNotMatch(html,/id="radar-theme"|id="ble-lab"|id="detector"|id="radio-tools"/);
+  assert.match(html,/id="theme-studio"/);
   const catalog=readFileSync(new URL('../firmware/include/radar_theme_catalog.h',import.meta.url),'utf8');
   const commands=JSON.parse('['+catalog.split('radarThemeCommands[]={')[1].split('};')[0].replace(/\bnullptr\b/g,'null')+']');
   assert.ok(commands[40]===null||commands[40]==='','slot 40 must stay reserved without an active command');
-  assert.deepEqual(commands.slice(41),['vectorpotential','argyle','lawlocktools','moki','44delta']);
-  assert.equal(options.filter(x=>x!=='custom').length,44);
-  assert.deepEqual(options.sort(),commands.filter(Boolean).sort());
+  assert.deepEqual(commands.slice(41),['vectorpotential','argyle','lawlocktools','moki','44delta','dagnazty-dark','dagnazty-digital','dagnazty-dark-digital','lockpickingvlad']);
+  assert.equal(commands.filter(x=>x&&x!=='custom').length,48);
   assert.doesNotMatch(html,/hypnotic|45 built-in themes/i);
   assert.doesNotMatch(readFileSync(new URL('../web/app.js',import.meta.url),'utf8'),/hypnotic/i);
 });
@@ -310,6 +354,16 @@ test('legacy retired ID remains readable and is never mistaken for a saved Green
     await assert.rejects(saveRadarSettings(link,{theme:'green',labels:false,recent:true}),/not saved/);
     assert.deepEqual(writes,['radar theme green','radar status','radar status'],'a failed theme save must stop before later preferences');
   }
+});
+
+test('a board without the Vlad build keeps its radar preferences',async()=>{
+  const writes=[];
+  const link={
+    async write(command){writes.push(command);},
+    async wait(){return 'RADAR_SETTINGS theme=9 labels=1 recent=0 pages=1 plotted=0 primary=-1 touches=0 hits=0 selected=0';}
+  };
+  await assert.rejects(saveRadarSettings(link,{theme:'lockpickingvlad',labels:false,recent:true}),/does not include the LockpickingVlad theme/);
+  assert.deepEqual(writes,['radar theme lockpickingvlad','radar status','radar status']);
 });
 
 test('retired and missing theme commands are rejected before any USB writes',async()=>{

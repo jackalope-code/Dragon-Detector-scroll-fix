@@ -1,10 +1,26 @@
 #include "axon.h"
 #include "contacts.h"
+#include "alert_policy.h"
 #include "radio_schedule.h"
 static void axonTests(){
   const uint8_t random[]={0xc2,1,2,3,4,5},publicMac[]={0,0x25,0xdf,1,2,3},other[]={0x44,1,2,3,4,5};
   bool valid=false;
   auto observation=[&](const std::vector<uint8_t>& data,const uint8_t* mac,uint8_t type,size_t boundary=0){return parseBleObservation(data.data(),data.size(),boundary,mac,type,valid);};
+  // A decoded AP record has a real public BSSID and optional SSID, without raw frame bytes.
+  const uint8_t apName[]={'A','B','3','-','T','E','S','T'};
+  assert(inspectAxonWifiIdentity(other,apName,sizeof(apName)).signals==AxonName);
+  assert(inspectAxonWifiIdentity(publicMac,nullptr,0).signals==AxonOui);
+  assert(inspectAxonWifiIdentity(other,nullptr,0).signals==0);
+  assert(inspectAxonWifiIdentity(other,reinterpret_cast<const uint8_t*>("Printer"),7).signals==0);
+  assert(inspectAxonWifiIdentity(other,apName,33).signals==0);
+  auto apClues=inspectAxonWifiIdentity(publicMac,apName,sizeof(apName));
+  assert(apClues.signals==(AxonName|AxonOui)&&apClues.match().confidence==Confidence::Medium);
+  const Match noClue{Family::Ble,Confidence::None,"advertisement"};
+  assert(withObservedBleName(noClue,"Ring-Test").family==Family::Ring);
+  assert(withObservedBleName(noClue,"AB3-Test").confidence==Confidence::Low);
+  assert(withObservedBleName(noClue,"Printer").confidence==Confidence::None);
+  const Match payload{Family::IBeacon,Confidence::Strong,"protocol payload"};
+  assert(withObservedBleName(payload,"AB3-Test").family==Family::IBeacon);
   // All three assigned UUIDs, all AD encodings, unnamed rotating addresses.
   for(uint16_t id:{0xfc81,0xfe6b,0xfe6c})for(unsigned width:{2u,4u,16u})for(unsigned kind:{0u,1u,2u}){
     uint8_t type=kind==2?(width==2?0x16:width==4?0x20:0x21):(width==2?2:width==4?4:6)+kind;
@@ -59,7 +75,9 @@ static void axonTests(){
   DetectorSettings settings;settings.minimum=Confidence::Strong;
   assert(candidateVisible(contact,100,settings,false,false,false));
   settings.families&=~(1u<<unsigned(Family::Axon));assert(!candidateVisible(contact,100,settings,false,false,false));
-  AlertGate gate;assert(gate.allow(100,-60,5));assert(!gate.allow(101,-50,5));
+  // Axon takes the same once-per-visit path: a louder second packet is a repeat.
+  {static Visit table[16];VisitLedger visits;visits.begin(table,16);DeviceKey k;k.radio=1;k.mac[5]=0x4d;
+   assert(visits.claim(k,uint8_t(Family::Axon),100)==Verdict::Notify);assert(visits.claim(k,uint8_t(Family::Axon),101)==Verdict::Repeat);}
   // Every Wi-Fi slice covers eleven channels at its planned deadlines, including
   // rollover; BLE-first and boundary transitions do not depend on loop cadence.
   for(uint32_t start:{0u,0xfffffff0u})for(uint8_t first=1;first<=11;++first){

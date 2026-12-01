@@ -4,22 +4,35 @@
 
 Wi-Fi and Bluetooth detection, signal tracking, and logo watch faces for ESP32-S3 displays.
 
-[![Open Web Flasher](https://img.shields.io/badge/OPEN_WEB_FLASHER-Install_Dragon_Detector-167c4b?style=for-the-badge)](https://valleytech-dragon-detector.pages.dev/#install)
+[![Open Web Flasher](https://img.shields.io/badge/OPEN_WEB_FLASHER-Install_Dragon_Detector-167c4b?style=for-the-badge)](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/)
 
-**[Open the web flasher →](https://valleytech-dragon-detector.pages.dev/#install)**
+**[Open the web flasher →](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/)**
 Use desktop Chrome or Edge, connect your board with a USB data cable, and choose
-the exact hardware model. The flasher provides firmware, guides and device tools
-without downloading or building this repository.
+the exact hardware model. This installer uses the published firmware packages from
+[this repository's GitHub Releases](https://github.com/valleytechsolutions/Dragon-Detector/releases)
+and verifies their checksums. It also sets and verifies the device clock over USB.
 
-GitHub source access is restored. The Cloudflare address above remains the primary
-installer; the [original GitHub Pages link](https://valleytechsolutions.github.io/Dragon-Detector/)
-forwards there. [Hosting status](docs/HOSTING-STATUS.md).
+[Website flasher](https://valleytechsolutions.tech/pages/dragon-detector) · [Badge Studio](https://valleytech-dragon-detector.pages.dev/#studio) · [Theme Creator](https://valleytech-dragon-detector.pages.dev/#theme-studio)
 
-[**Install firmware**](https://valleytech-dragon-detector.pages.dev/#install) · [Latest release](docs/RELEASE-0.14.7.md) · [User guides](docs/GUI.md) · [Clock setup](docs/CLOCK-SETUP.md)
+The website embeds the same release installer. Badge and personal-theme uploads
+are separate steps after installation. The [original GitHub Pages address](https://valleytechsolutions.github.io/Dragon-Detector/)
+forwards installation links to this release flasher and keeps editor and guide
+links working. P4 and separate beta installers remain on the
+[companion site](https://valleytech-dragon-detector.pages.dev/#install). [Hosting details](docs/HOSTING-STATUS.md).
 
-**Waveshare AMOLED 1.43C · 0.14.7:** New profile for the 8 MB **ESP32-S3-Touch-AMOLED-1.43C**: the full 466 px touch interface, BOOT-button navigation, a speaker connector and a battery estimate from cell voltage. It has no SD slot, RTC or GPS, and it does not fit the plain 1.43 or 1.43-B. Pre-release builds have been installed and started on one board; the picture, touch, buttons and sound await confirmation. Other board downloads remain on their existing versions. [Setup and buttons](docs/WAVESHARE-AMOLED-143C.md) · [Release notes](docs/RELEASE-0.14.7.md).
+[**Install firmware**](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/) · [Latest release](docs/RELEASE-0.14.12.md) · [User guides](docs/GUI.md) · [Clock setup](docs/CLOCK-SETUP.md)
 
-**Waveshare AMOLED 1.75C · 0.14.6:** Hold the smaller BOOT button for two seconds and release to sleep while the clock keeps ticking; short-press the larger PWR button to wake. The display and radios turn off during sleep. The four-screen cycle and stopwatch buttons are unchanged. Other board downloads remain on their existing versions. [Controls and release notes](docs/RELEASE-0.14.6.md).
+**0.14.12 · Waveshare 1.85B HOME touch:** HOME is wider and easier to hit on regular pages and the locksport timer. The owner checked it on the device. All stable board packages retain the 0.14.11 release features. [Release notes](docs/RELEASE-0.14.12.md).
+
+**0.14.11 · Waveshare 1.85B radar touch:** TARGETS and TOOLS have larger, higher touch areas. Both controls were checked on the device. The firmware for every other supported board is rebuilt from the same source, with the 0.14.10 scanned-network selector and radio updates. [Release notes](docs/RELEASE-0.14.11.md).
+
+**0.14.10 · Scanned-network selection and Marauder updates:** On full-interface boards, choose a live scanned AP from the Wi-Fi attacks menu before opening a test. Open Wi-Fi beacons, random beacon identity handling and busy transmit queues follow reviewed ESP32 Marauder develop behavior. SD-capable boards add framed serial file transfer; 1.85B touch response is improved. [Release notes](docs/RELEASE-0.14.10.md).
+
+**0.14.8 · Wardriving node modes and a sleeker radar, on every board:** Tools → Modes now starts with **BISCUIT NODE** and **JCMK Node**, which turn the detector into a scan-only Wi-Fi node for a Biscuit or a JustCallMeKoko wardriving core. BISCUIT NODE waits for the Biscuit wardrive to start and scans until it ends; quick button presses never leave a node. On the full boards the radar gets a gold and cyan Valleytech look, redraws less per frame and loses fewer readings. [Node modes](docs/NODE-MODES.md) · [Release notes](docs/RELEASE-0.14.8.md).
+
+**Waveshare AMOLED 1.43C · 0.14.7:** New profile for the 8 MB **ESP32-S3-Touch-AMOLED-1.43C**: the full 466 px touch interface, BOOT-button navigation, a speaker connector and a battery estimate from cell voltage. It has no SD slot, RTC or GPS, and it does not fit the plain 1.43 or 1.43-B. Pre-release builds have been installed and started on one board; the picture, touch, buttons and sound await confirmation. [Setup and buttons](docs/WAVESHARE-AMOLED-143C.md) · [Release notes](docs/RELEASE-0.14.7.md).
+
+**Waveshare AMOLED 1.75C · 0.14.6:** Hold the smaller BOOT button for two seconds and release to sleep while the clock keeps ticking; short-press the larger PWR button to wake. The display and radios turn off during sleep. The four-screen cycle and stopwatch buttons are unchanged. [Controls and release notes](docs/RELEASE-0.14.6.md).
 
 **M5Stack Dial v1.1:** [Version 0.13.27](docs/M5STACK-DIAL.md) adds ring navigation, touch menus, radar dot actions and separate Time/Date settings. Display, controls and RTC restart checks passed on Dial v1.1. See the guide for the compact profile’s feature limits; original K130 remains untested.
 
@@ -67,11 +80,11 @@ Build your own clock, radar and counter in the [Custom theme tab](https://valley
 
 ## Install
 
-1. Open the [web flasher](https://valleytech-dragon-detector.pages.dev/#install) in desktop Chrome or Edge and connect your board with a USB data cable.
-2. Select the exact board. Use **Update matching Dragon Detector** for a compatible installation, or **Fresh install** for a new board. Fresh install replaces saved files and settings.
+1. Open the [web flasher](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/) in desktop Chrome or Edge and connect your board with a USB data cable.
+2. Select the exact board. Use **Update Dragon Detector · preserve saved data** for a compatible installation, or **Fresh installation · erase saved data** for a new board. Fresh install replaces saved files and settings.
 3. Choose **Connect & install** and keep USB connected until installation and automatic date/time verification finish.
 
-[Installation and recovery](docs/FLASHING.md) · [M5Burner package](docs/M5BURNER.md) · [Firmware downloads and checksums](https://valleytech-dragon-detector.pages.dev/#install)
+[Installation and recovery](docs/FLASHING.md) · [M5Burner package](docs/M5BURNER.md) · [Firmware downloads and checksums](https://github.com/valleytechsolutions/Dragon-Detector/releases)
 
 ## Supported hardware
 
@@ -81,6 +94,7 @@ Some store links are affiliate links. Purchases through them may earn Valleytech
 |---|---|---|---|
 | **Waveshare ESP32-S3-Touch-LCD-1.85B** | 360 × 360 LCD | Touch, BOOT/PWR, RTC, speaker, microSD; optional external UART GPS, off by default · [setup](docs/WAVESHARE-LCD-185B.md) | [Waveshare](https://www.waveshare.com/esp32-s3-touch-lcd-1.85b.htm?&aff_id=122099) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.75C** | 466 × 466 AMOLED | Touch, BOOT/PWR, 32 MB flash; choose the **C** model | [Waveshare](https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm?&aff_id=122099) |
+| **Waveshare ESP32-P4 Knob AMOLED 1.75X · Beta** | 466 × 466 AMOLED | Rotary launcher, touch, 32 MB flash, microSD, audio, Biscuit/JCMK node modes | [Board guide](docs/WAVESHARE-P4-KNOB-175.md) · [P4 flasher](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/?board=waveshare_p4_knob) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.43C** | 466 × 466 AMOLED | Touch, BOOT navigation, speaker connector, battery estimate, 8 MB flash; choose the **C** model · [setup](docs/WAVESHARE-AMOLED-143C.md) | [Waveshare](https://www.waveshare.com/esp32-s3-touch-amoled-1.43c.htm?&aff_id=122099) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.75 · SD beta** | 466 × 466 AMOLED | Touch, BOOT/PWR, RTC, microSD, 16 MB flash; select **Standard version** | [Waveshare](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=122099) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.75-G · GPS beta** | 466 × 466 AMOLED | RTC, microSD, onboard LC76G GPS; select **GPS version** | [Waveshare · choose GPS](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=122099) |
@@ -92,9 +106,9 @@ Some store links are affiliate links. Purchases through them may earn Valleytech
 | **Seeed XIAO ESP32-S3 + Round Display** | 240 × 240 LCD | Touch, RTC, microSD, 8 MB flash; **both parts required** | [ESP32-S3 board](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?c_event_medium=search%3A%3Aresults&c_event_id=2529207033%3A%3Axiao+round+display&sensecap_affiliate=qV5RXdv&referring_service=link) + [Round Display](https://www.seeedstudio.com/1-28-Round-Touch-Display-for-Seeed-Studio-XIAO-ESP32.html?c_event_medium=search%3A%3Aresults_recommend&c_event_id=2529207033%3A%3Axiao+round+display&sensecap_affiliate=qV5RXdv&referring_service=link) |
 | **Waveshare ESP32-S3-LCD-1.28 Lite** | 240 × 240 LCD | BOOT button, 16 MB flash; **non-touch** model | [Waveshare](https://www.waveshare.com/esp32-s3-lcd-1.28.htm) |
 
-The eleven full profiles share the radar, 45 built-in themes, logo watch faces, timers, notebook, badge editor, radio tools, and BLE Lab. StopWatch and the Waveshare AMOLED 1.75 models support 2 MiB captures and 2 MiB recon sessions; the 8 MB AMOLED 1.43C has 1 MiB captures and 256 KiB sessions. Their total file storage differs.
+The eleven full profiles share the radar, 48 built-in themes, logo watch faces, timers, notebook, badge editor, radio tools, and BLE Lab. StopWatch and the Waveshare AMOLED 1.75 models support 2 MiB captures and 2 MiB recon sessions; the 8 MB AMOLED 1.43C has 1 MiB captures and 256 KiB sessions. Their total file storage differs.
 
-Lite provides five button-operated pages: radar, clock, timer, signals, and diagnostics. It shares detection and all 45 built-in themes, with compact clocks. It does not include Badge Studio, audio, or active labs.
+Lite provides five button-operated pages: radar, clock, timer, signals, and diagnostics. It shares detection and all 48 built-in themes, with compact clocks. It does not include Badge Studio, audio, or active labs.
 
 Firmware is board-specific. The Waveshare **1.43C**, **1.75C**, **1.75** and **1.75-G** each have a separate installer profile, and the 1.43C profile does not fit the plain 1.43 or 1.43-B. Non-C SD captures and GPS transport have passed bench checks; GPS routes still await field testing. Elecrow has passed initial checks on one unit. [Hardware guide](docs/HARDWARE.md) · [Feature comparison](docs/FEATURE-MATRIX.md) · [Tested hardware and limitations](docs/VALIDATION.md)
 
@@ -129,13 +143,14 @@ Images are firmware display captures. [Locksport gallery](https://valleytech-dra
 - **Recon:** surveys, protocol counters, packet captures, sessions, and CSV exports. [Recon guide](docs/RECON-013.md)
 - **BLE Lab:** GATT inspection, explicit pairing, profile storage, emulation, and a cached-read bridge. [Capabilities and limits](docs/FEATURE-MATRIX.md)
 - **Clock and timers:** analog/digital watches, stopwatch, locksport timing, and separate Time, Date, and Sync settings. USB sets local time and timezone. Devices without an external RTC need USB or configured Wi-Fi after complete power loss. [Clock setup](docs/CLOCK-SETUP.md)
+- **BadUSB:** locally started USB keyboard scripts on native-USB S3 boards, with a script picker, preview and Stop control. Waveshare Lite and Watcher USB bridges are excluded. [Commands, uploads and USB recovery](docs/BADUSB.md)
 - **Badge Studio:** prepare and upload your own artwork from the browser. [Open Studio](https://valleytech-dragon-detector.pages.dev/#studio)
 
 Detection matches observable radio signatures; it does not establish intent, ownership, or recording state. Radar radius represents signal strength, and its angle is decorative. Silent devices, Bluetooth Classic, and 5/6 GHz Wi-Fi are outside coverage. [Detection evidence](docs/DETECTION.md)
 
 ## Development
 
-[Build instructions](docs/BUILDING.md) · [Security](SECURITY.md) · [Release notes](https://git.churchofmalware.org/Valleytech/Dragon-Detector/releases)
+[Build instructions](docs/BUILDING.md) · [Security](SECURITY.md) · [Release notes](https://github.com/valleytechsolutions/Dragon-Detector/releases)
 
 | Directory | Contents |
 |---|---|
@@ -153,3 +168,5 @@ CI tests the firmware core and browser modules, builds all thirteen ESP32 profil
 Original application, web, and tooling code: [MIT](LICENSE), Your Pal Kal / Valleytech Custom Solutions. Dependencies, reference research, and supplied artwork retain their own rights and notices. [Attributions](CREDITS.md)
 
 Dragon Detector is an independent project. Brand and character artwork does not imply affiliation or endorsement.
+
+The Waveshare ESP32-S3-Touch-AMOLED-2.06 has an initial 0.14.9 port with physical validation pending. See the [hardware guide](docs/WAVESHARE-AMOLED-206.md).

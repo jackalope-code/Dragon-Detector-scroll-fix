@@ -1,6 +1,9 @@
 // Radio modes and bounded lab sessions. Original MIT adapter; packet builders
 // originate in Valleytech HackerPhone. Marauder MIT notice is retained.
 #include "recon_internal.h"
+#ifdef BOARD_WAVESHARE_P4_KNOB
+#include "p4_radio.h"
+#endif
 #include "storage_replace.h"
 #include "background_radio.h"
 #include "portal.h"
@@ -17,7 +20,9 @@
 #include "ble_insights.h"
 #include "packet_helpers.h"
 #include <Preferences.h>
+#ifndef BOARD_WAVESHARE_P4_KNOB
 #include <NimBLEDevice.h>
+#endif
 #include <esp_wifi.h>
 #include <esp_timer.h>
 #include <mbedtls/ecp.h>
@@ -44,7 +49,7 @@ static uint8_t* packet=nullptr;static uint8_t* beacon=nullptr;static size_t beac
 static std::atomic<int> crypto{0};
 #ifdef BOARD_XIAO_ROUND
 constexpr size_t CaptureCapacity=512*1024;
-#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_AMOLED_175C) || defined(BOARD_AMOLED_175) || defined(BOARD_STOPWATCH) || defined(BOARD_WAVESHARE_185B)
+#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_STOPWATCH) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
 constexpr size_t CaptureCapacity=2*1024*1024;
 #else
 constexpr size_t CaptureCapacity=1024*1024;
@@ -53,8 +58,10 @@ static uint8_t* capture=nullptr;static bool captureDirty=false;
 static SdRecords cardCapture;static bool captureOnCard=false;
 static File saveFile;static String savePath;static size_t saveOffset=0;static uint32_t saveCrc=0xffffffffu;
 static char ssids[32][33]{};static unsigned ssidCount=0;
+struct RandomBeacon {char name[33];uint8_t bssid[6];uint16_t sequence;};
+static RandomBeacon randomBeacons[30]{};static bool randomBeaconsReady=false;static uint32_t randomBeaconsAt=0;
 void say(const char* s){strlcpy(status.message,s,sizeof(status.message));}
-static bool busy(){return wardriveBusy()||cardCapture.busy()||status.active||status.saving||portalActive()||csiActive()||networkActive()||bleLabOwnsRadio();}
+static bool busy(){return nodeBusy()||wardriveBusy()||cardCapture.busy()||status.active||status.saving||portalActive()||csiActive()||networkActive()||bleLabOwnsRadio();}
 static bool saveList(){auto* fs=bleLabStorage();if(!fs||!bleLabStorageSpace(8192))return false;fs->mkdir("/lists");File f=fs->open("/lists/ssids.part",FILE_WRITE);if(!f)return false;bool ok=true;
  for(unsigned i=0;i<ssidCount&&ok;++i)ok=f.print(ssids[i])==strlen(ssids[i])&&f.write('\n')==1;
  f.flush();f.close();ok=ok&&dragon::replaceFile(*fs,String("/lists/ssids.part"),String("/lists/ssids.txt"));if(!ok)fs->remove("/lists/ssids.part");return ok;
@@ -74,6 +81,10 @@ bool selectClient(unsigned i){if(busy()||!clients||i>=ClientCapacity||!clients[i
 static Ap* selected(){if(aps&&target.hasAp)for(unsigned i=0;i<ApCapacity;++i)if(aps[i].used&&!memcmp(aps[i].mac,target.bssid,6))return &aps[i];return nullptr;}
 static bool cloneMode(AttackMode m){return m==AttackMode::CloneBeacon||m==AttackMode::ApSpam||m==AttackMode::ChannelSwitch||m==AttackMode::Quiet;}
 bool available(AttackMode m,char* why,size_t cap){
+#if BOARD_RADIO_AP_SURVEY_ONLY
+ strlcpy(why,"This radio supports passive Wi-Fi surveys",cap);
+ return false;
+#endif
  const char* error=nullptr;auto* ap=selected();
  if(radioStandby())error="Leave clock or timer to use radio tools";
  else if(unsigned(m)>=unsigned(AttackMode::Count))error="Unknown tool";
@@ -97,6 +108,10 @@ static void prepareSae(void*){
  if(ok)memcpy(saeMaterial+32,encoded+1,64);mbedtls_mpi_free(&d);mbedtls_ecp_point_free(&q);mbedtls_ecp_group_free(&g);crypto=ok?2:-1;vTaskDelete(nullptr);
 }
 static bool captureInit(bool ble,bool eapol){
+#if BOARD_RADIO_AP_SURVEY_ONLY
+ say("Packet capture requires raw frames. This radio reports access points.");
+ return false;
+#endif
  if(captureDirty){say("Unsaved capture: Save or Discard first");return false;}
  captureOnCard=bleLabStorageOnCard();
  if(!captureOnCard&&!capture)capture=(uint8_t*)ps_malloc(CaptureCapacity);if(!captureOnCard&&!capture){say("Capture memory unavailable");return false;}
@@ -113,9 +128,14 @@ bool captureStart(bool ble,bool eapol){if(radioStandby()){say("Leave clock or ti
 }
 void captureStop(){bool was=status.recording;status.recording=false;wifiRecording=false;if(captureModeOwned){captureModeOwned=false;mode=capturePreviousMode;channelLock=capturePreviousLock;radioApplyMode();}if(was){if(captureOnCard){cardCapture.stop();status.saving=cardCapture.busy();say("Finalizing SD capture; keep card inserted");}else say("Capture stopped; Save to retain it across restart");}}
 static bool appendCapture(const uint8_t* data,size_t n){if(captureOnCard){if(!cardCapture.append(data,n))return false;status.bytes=uint32_t(std::min<uint64_t>(UINT32_MAX,uint64_t(status.bytes)+n));++status.records;return true;}if(n>CaptureCapacity-status.bytes){captureStop();say("Capture buffer full; stopped without overwriting");return false;}memcpy(capture+status.bytes,data,n);status.bytes+=n;++status.records;return true;}
+#ifdef BOARD_WAVESHARE_P4_KNOB
+bool start(AttackMode){say("This companion supports passive discovery");return false;}
+void stop(){}
+static void tick(uint32_t){}
+#else
 bool start(AttackMode m){
  char why[128];if(!available(m,why,sizeof(why))){if(!status.active&&unsigned(m)<unsigned(AttackMode::Count)){status.attack=m;status.accepted=status.errors=status.responses=status.eapol=0;status.error=0;}say(why);return false;}
- running=target;runSeconds=seconds;runRate=rate;beaconLength=0;if(auto* a=selected()){beaconLength=a->length;memcpy(beacon,a->beacon,beaconLength);}
+ running=target;runSeconds=seconds;runRate=rate;beaconLength=0;randomBeaconsReady=false;if(auto* a=selected()){beaconLength=a->length;memcpy(beacon,a->beacon,beaconLength);}
  if(m==AttackMode::ActiveEapol&&!captureInit(false,true))return false;
  resumeRadio=radioEnabled;previousLock=channelLock;setRadio(false);
  status.active=true;status.attack=m;status.accepted=status.errors=status.responses=status.eapol=0;status.error=0;sequence=0;tokenSize=0;
@@ -139,10 +159,19 @@ static void tick(uint32_t now){
  uint32_t interval=ble?std::max<uint32_t>(100,1000/runRate):1000/runRate;if(now-lastTx<interval)return;lastTx=now;
  uint8_t entropy[96],source[6];esp_fill_random(entropy,sizeof(entropy));memcpy(source,ownMac,6);
  if(m==AttackMode::RandomBeacons||m==AttackMode::Probe||m==AttackMode::Authentication||m==AttackMode::ApSpam){memcpy(source,entropy+48,6);source[0]=(source[0]&0xfc)|2;}
+ RandomBeacon* random=nullptr;
+ if(m==AttackMode::RandomBeacons){
+   if(!randomBeaconsReady||now-randomBeaconsAt>=10000){
+     for(auto& identity:randomBeacons){uint8_t seed[8];esp_fill_random(seed,sizeof(seed));snprintf(identity.name,sizeof(identity.name),"DD-%02X%02X%02X%02X",seed[0],seed[1],seed[2],seed[3]);memcpy(identity.bssid,seed+2,6);identity.bssid[0]=(identity.bssid[0]&0xfc)|2;identity.sequence=esp_random()&4095;}
+     randomBeaconsAt=now;randomBeaconsReady=true;
+   }
+   random=&randomBeacons[sequence%30];strlcpy(running.ssid,random->name,sizeof(running.ssid));memcpy(source,random->bssid,6);
+ }
  if(sourceConfigured)memcpy(source,configuredSource,6);
  if(m==AttackMode::SaeCommit){if(crypto==1)return;if(crypto!=2){stop();say("SAE key generation failed");return;}memcpy(entropy,saeMaterial,96);memcpy(source,saeClient,6);}
  if(m==AttackMode::SsidList)strlcpy(running.ssid,ssids[sequence%ssidCount],33);
- size_t n=m==AttackMode::IBeacon?dragon::ibeacon::encode(packet,1200,beaconIdentity):m==AttackMode::CustomBle?copyBleAdvertisement(packet,1200,customAdvertisement,customLength):cloneMode(m)?cloneBeacon(packet,1200,beacon,beaconLength,sequence++,m==AttackMode::ChannelSwitch?37:m==AttackMode::Quiet?40:0,running.destinationChannel):ble?buildBleAttack(packet,1200,m,entropy):buildWifiAttack(packet,1200,m,running,source,sequence++,entropy);
+ size_t n=m==AttackMode::IBeacon?dragon::ibeacon::encode(packet,1200,beaconIdentity):m==AttackMode::CustomBle?copyBleAdvertisement(packet,1200,customAdvertisement,customLength):cloneMode(m)?cloneBeacon(packet,1200,beacon,beaconLength,sequence++,m==AttackMode::ChannelSwitch?37:m==AttackMode::Quiet?40:0,running.destinationChannel):ble?buildBleAttack(packet,1200,m,entropy):buildWifiAttack(packet,1200,random?AttackMode::Beacon:m,running,source,random?random->sequence:sequence,entropy);
+ if(random)++sequence;else if(!cloneMode(m)&&!ble&&m!=AttackMode::IBeacon&&m!=AttackMode::CustomBle)++sequence;
  if(n&&m==AttackMode::ApSpam){memcpy(packet+10,source,6);memcpy(packet+16,source,6);}
  if(n==128&&m==AttackMode::SaeCommit&&tokenSize){memmove(packet+32+tokenSize,packet+32,96);memcpy(packet+32,token,tokenSize);n+=tokenSize;}
  int result=ESP_ERR_INVALID_ARG;
@@ -150,9 +179,12 @@ static void tick(uint32_t now){
   if(bleRotatesAddress(m)){uint8_t address[6];memcpy(address,entropy+64,6);address[0]|=0xc0;identity=NimBLEDevice::setOwnAddr(NimBLEAddress(address,BLE_ADDR_RANDOM))&&NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);}
   else identity=NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
   bool ok=identity&&data.addData(packet,n)&&a->setAdvertisementData(data)&&a->start(interval+20);result=ok?ESP_OK:ESP_FAIL;}
- else if(n){if(packet[0]==0x80){uint64_t stamp=esp_timer_get_time();for(unsigned i=0;i<8;++i)packet[24+i]=stamp>>(8*i);}result=esp_wifi_80211_tx(WIFI_IF_STA,packet,n,false);}
- if(result==ESP_OK)++status.accepted;else{++status.errors;status.error=result;stop();snprintf(status.message,sizeof(status.message),"Driver rejected frame (%d); stopped",result);}
+ else if(n){if(packet[0]==0x80){uint64_t stamp=esp_timer_get_time();for(unsigned i=0;i<8;++i)packet[24+i]=stamp>>(8*i);}
+   for(unsigned attempt=0;attempt<3;++attempt){result=esp_wifi_80211_tx(WIFI_IF_STA,packet,n,false);if(result!=ESP_ERR_NO_MEM)break;delay(2);}
+ }
+ if(result==ESP_OK){++status.accepted;if(random)random->sequence=(random->sequence+1)&4095;}else{++status.errors;status.error=result;if(result==ESP_ERR_NO_MEM){say("Radio TX queue busy / retrying next interval");return;}stop();snprintf(status.message,sizeof(status.message),"Driver rejected frame (%d); stopped",result);}
 }
+#endif
 static bool safeFile(const char* p){size_t n=strlen(p);if(n<6||n>=48||strstr(p,".."))return false;for(size_t i=0;i<n;++i)if(!isalnum(uint8_t(p[i]))&&p[i]!='-'&&p[i]!='.'&&p[i]!='_')return false;return true;}
 static bool serialWrite(const char* p,size_t n){RadioTransfer transfer;uint32_t at=millis();while(n){size_t k=std::min<size_t>(128,std::min(n,size_t(Serial.availableForWrite())));if(k){k=Serial.write((const uint8_t*)p,k);p+=k;n-=k;at=millis();}else if(millis()-at>5000)return false;radioTransferTick();delay(1);}return true;}
 static String capturePath(const char* name){return String(!strncmp(name,"wigle-",6)?"/wardrive/":"/captures/")+name;}
@@ -192,15 +224,22 @@ uint8_t reconRadio(){return reconModes[unsigned(mode)].radio;}
 bool reconAll(){return reconModes[unsigned(mode)].all;}
 bool reconAccepts(Family family,bool ble){return modeAccepts(mode,family,ble);}
 bool reconStorageBusy(){return status.saving||cardCapture.busy();}
-bool reconOwnsRadio(){return wardriveBusy()||wardriveUploadBusy()||status.active||portalActive()||csiActive()||networkActive();}
+bool reconOwnsRadio(){return nodeBusy()||wardriveBusy()||wardriveUploadBusy()||status.active||portalActive()||csiActive()||networkActive();}
 bool reconRecording(){return wifiRecording.load();}
-bool reconSetMode(ReconMode next){if(!validMode(unsigned(next))||busy())return false;if(status.recording&&next!=mode)captureStop();mode=next;prefs.putUChar("mode",unsigned(mode));trackedContact=-1;channelLock=0;radioApplyMode();return true;}
+static bool modeAvailable(unsigned value){
+#if BOARD_RADIO_AP_SURVEY_ONLY
+  return p4RadarProfileSupported(value);
+#else
+  return validMode(value);
+#endif
+}
+bool reconSetMode(ReconMode next){if(!modeAvailable(unsigned(next))||busy())return false;if(status.recording&&next!=mode)captureStop();mode=next;prefs.putUChar("mode",unsigned(mode));trackedContact=-1;channelLock=0;radioApplyMode();return true;}
 void reconStop(){wardriveStop();networkStop();csiStop();portalStop();stop();captureStop();}
 uint16_t reconHopDwell(){return hopDwell;}
 uint8_t reconNextChannel(uint8_t current){return analysis::nextChannel(current,hopMask);}
 bool reconSetIBeacon(const dragon::ibeacon::Identity& value){if(busy()||status.recording)return false;beaconIdentity=value;return true;}
 const dragon::ibeacon::Identity& reconIBeacon(){return beaconIdentity;}
-void reconBegin(){networkBegin();prefs.begin("dd-recon",false);loadList();unsigned m=prefs.getUChar("mode",0);mode=validMode(m)?ReconMode(m):ReconMode::Radar;probes=(analysis::Probe*)ps_calloc(96,sizeof(analysis::Probe));aps=(Ap*)ps_calloc(ApCapacity,sizeof(Ap));clients=(dragon::toolkit::Client*)ps_calloc(ClientCapacity,sizeof(dragon::toolkit::Client));packet=(uint8_t*)ps_malloc(1200);beacon=(uint8_t*)ps_malloc(1024);radioApplyMode();}
+void reconBegin(){networkBegin();prefs.begin("dd-recon",false);loadList();unsigned m=prefs.getUChar("mode",0);mode=modeAvailable(m)?ReconMode(m):ReconMode::Radar;probes=(analysis::Probe*)ps_calloc(96,sizeof(analysis::Probe));aps=(Ap*)ps_calloc(ApCapacity,sizeof(Ap));clients=(dragon::toolkit::Client*)ps_calloc(ClientCapacity,sizeof(dragon::toolkit::Client));packet=(uint8_t*)ps_malloc(1200);beacon=(uint8_t*)ps_malloc(1024);radioApplyMode();}
 void reconLoop(){recipeLoop();missionLoop();networkLoop();csiLoop();portalLoop();tick(millis());saveTick();if(status.recording&&!captureOnCard&&millis()-captureAt>=15*60*1000){captureStop();say("15-minute capture limit; Save to retain");}}
 void reconWifi(const uint8_t* p,size_t n,size_t original,uint64_t us,int rssi,uint8_t channel){
  if(status.saving)return;
@@ -221,7 +260,7 @@ static bool number(const String& s,unsigned& n){if(!s.length())return false;n=0;
 bool reconCommand(const String& c){
  if(recipeCommand(c)||missionCommand(c)||networkCommand(c)||portalCommand(c)||csiCommand(c))return true;
  if(!c.startsWith("mode ")&&!c.startsWith("tool ")&&!c.startsWith("recon "))return false;unsigned n=0;
- if(c=="mode list"){for(unsigned i=0;i<unsigned(ReconMode::Count);++i)Serial.printf("MODE %u %s / %s\n",i,reconModes[i].name,reconModes[i].detail);Serial.println("RECON_OK");}
+ if(c=="mode list"){for(unsigned i=0;i<unsigned(ReconMode::Count);++i)if(modeAvailable(i))Serial.printf("MODE %u %s / %s\n",i,reconModes[i].name,reconModes[i].detail);Serial.println("RECON_OK");}
  else if(c=="mode status"||c=="tool status")Serial.printf("MODE_STATUS mode=%u radio=%u active=%u tool=%u accepted=%lu errors=%lu error=%d responses=%lu eapol=%lu recording=%u records=%lu bytes=%u capture_capacity=%u unsaved=%u saving=%u ssids=%u message=%s\n",unsigned(mode),reconRadio(),status.active,unsigned(status.attack),status.accepted,status.errors,status.error,status.responses,status.eapol,status.recording,status.records,unsigned(status.bytes),unsigned(CaptureCapacity),captureDirty,status.saving,ssidCount,status.message);
  else if(c.startsWith("mode set ")&&number(c.substring(9),n)&&validMode(n))Serial.println(reconSetMode(ReconMode(n))?"RECON_OK":"RECON_ERROR busy");
  else if(c=="recon stats"){Serial.printf("RECON_STATS frames=%lu beacons=%lu probes=%lu disconnect=%lu eapol=%lu pwnagotchi=%lu detections=%lu protected=%lu retries=%lu m1=%lu m2=%lu m3=%lu m4=%lu other_eapol=%lu pmkid=%lu sae=%lu\n",counters.frames,counters.beacons,counters.probes,counters.disconnect,counters.eapol,counters.peers,counters.detections,counters.protectedFrames,counters.retries,counters.keyMessages[1],counters.keyMessages[2],counters.keyMessages[3],counters.keyMessages[4],counters.keyMessages[0],counters.pmkid,counters.sae);Serial.println("RECON_OK");}
