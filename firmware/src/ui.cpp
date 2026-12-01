@@ -206,7 +206,10 @@ static lv_obj_t* scrollBody(int y=91,int h=211){
   auto* o=lv_obj_create(root);lv_obj_set_pos(o,S(44),S(y));lv_obj_set_size(o,S(272),S(h));lv_obj_set_style_bg_opa(o,LV_OPA_TRANSP,0);lv_obj_set_style_border_width(o,0,0);lv_obj_set_style_pad_all(o,0,0);lv_obj_set_scroll_dir(o,LV_DIR_VER);return o;
 }
 static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,int id,uint32_t c=uiColors().ink){
-  auto* b=button(parent,"",1,index*59,256,54,id);auto* heading=label(b,top,0,0,231,F14,c);auto* detail=label(b,bottom,0,22,231,F12,uiColors().muted);
+  auto* b=button(parent,"",1,index*59,256,54,id);
+  // Delete this line if it's not needed
+  // lv_obj_clear_flag(b,LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+  auto* heading=label(b,top,0,0,231,F14,c);auto* detail=label(b,bottom,0,22,231,F12,uiColors().muted);
   if(uiColors().light&&c!=uiColors().ink){lv_obj_set_style_bg_color(heading,color(dragon::RadarLabelBackground),0);lv_obj_set_style_bg_opa(heading,LV_OPA_COVER,0);}
   lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_height(heading,S(19));lv_label_set_long_mode(detail,LV_LABEL_LONG_DOT);lv_obj_set_height(detail,S(17));
 }
@@ -351,7 +354,14 @@ static void show185bResources(){
   auto* content=lv_msgbox_get_content(box);lv_obj_set_height(content,S(172));lv_obj_set_scroll_dir(content,LV_DIR_VER);lv_obj_add_flag(content,LV_OBJ_FLAG_SCROLLABLE);
 }
 #endif
+static bool xiaoTouchHoldRelease=false;
+static uint32_t xiaoTouchSettleUntil=0;
 static void build(){
+#ifdef BOARD_XIAO_ROUND
+  xiaoTouchHoldRelease=true;
+  for(lv_indev_t* indev=lv_indev_get_next(nullptr);indev;indev=lv_indev_get_next(indev))
+    if(lv_indev_get_type(indev)==LV_INDEV_TYPE_POINTER)lv_indev_wait_release(indev);
+#endif
 #ifdef BOARD_WATCHER
   rotaryUiReset();
 #endif
@@ -394,6 +404,10 @@ static void build(){
     auto* tools=button(root,"TOOLS",187,301,78,32,2);
     auto* quiet=button(root,detector.quiet?LV_SYMBOL_MUTE:LV_SYMBOL_VOLUME_MAX,270,257,38,34,97);
     for(auto* b:{targets,tools,quiet}){lv_obj_set_style_bg_color(b,color(theme.panel),0);lv_obj_set_style_bg_opa(b,LV_OPA_80,0);lv_obj_set_style_border_color(b,color(theme.ring),0);lv_obj_set_style_border_opa(b,LV_OPA_60,0);if(locksport()||radarTheme==31)lv_obj_set_style_text_color(lv_obj_get_child(b,0),color(theme.text),0);}
+    // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+    // These two sit on the round rim and are only ~21px tall. A near miss hits the full-screen radar, which keeps the press.
+    lv_obj_set_ext_click_area(targets,12);lv_obj_set_ext_click_area(tools,12);
+    // ai-generated-end
   }else if(page==Menu){
 #ifdef BOARD_WAVESHARE_185B
     menuWardriveAvailable=wardriveAvailable();
@@ -876,6 +890,9 @@ static void action(lv_event_t* e){
 }
 bool uiTouch(bool pressed,int,int){
   static bool consumeWake=false;
+  if(xiaoTouchHoldRelease){if(pressed)return false;xiaoTouchHoldRelease=false;xiaoTouchSettleUntil=millis()+180;}
+  if(xiaoTouchSettleUntil&&int32_t(millis()-xiaoTouchSettleUntil)<0)return false;
+  xiaoTouchSettleUntil=0;
   if(pressed && outputBrightness==0)consumeWake=true;
   if(pressed)lastInteraction=millis();
   if(consumeWake){if(!pressed)consumeWake=false;return false;}
