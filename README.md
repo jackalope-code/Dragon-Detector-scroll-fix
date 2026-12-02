@@ -5,6 +5,7 @@
 Wi-Fi and Bluetooth detection, signal tracking, and logo watch faces for ESP32-S3 displays.
 
 ## Building and Uploading
+### NOTE: Be careful when uploading not to upload firmware to the wrong device!
 ### XIAO with Round Display
 - python -m platformio run -e xiao_round_esp32s3_plus -t upload
 ### XIAO Plus w/ Round Display (Experimental; building for XIAO with Round Display recommended instead)
