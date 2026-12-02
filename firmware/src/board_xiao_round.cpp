@@ -20,6 +20,9 @@ static TouchEvent latestTouch{};
 static bool taskReady=false;
 static std::atomic<bool> touchReady{false};
 static std::atomic<uint32_t> inputDrops{0},touchPresses{0},touchErrors{0};
+// ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+static lv_indev_t* touchDevice=nullptr;
+// ai-generated-end
 extern bool uiTouch(bool,int,int);
 
 static void pollInputs(){
@@ -28,18 +31,35 @@ static void pollInputs(){
   bool was=next.pressed;next.pressed=false;
   // A short bus contention/read failure must not synthesize a release and a
   // second press. Bound retention so a missing controller cannot hold a tap.
-  if(digitalRead(XIAO_TOUCH_INT)==LOW){
-    next.pressed=was&&uint32_t(millis()-lastValidTouch)<60;
+  // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+  // A CHSC6X read clears the interrupt, so the pin rises while the finger is still down.
+  bool irq=digitalRead(XIAO_TOUCH_INT)==LOW;
+  bool hold=was&&uint32_t(millis()-lastValidTouch)<80;
+  if(irq||hold){
+  // ai-generated-end
     if(xSemaphoreTake(i2cMutex,pdMS_TO_TICKS(5))==pdTRUE){
     uint8_t data[5]{};size_t received=Wire.requestFrom(uint8_t(0x2e),uint8_t(5));
-    if(received==5){Wire.readBytes(data,5);touchReady=true;next.pressed=false;if(data[0]==1&&data[2]<240&&data[4]<240){next={true,int16_t(data[2]),int16_t(data[4])};lastValidTouch=millis();}}
+    // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+    if(received==5){Wire.readBytes(data,5);touchReady=true;if(data[0]==1&&data[2]<240&&data[4]<240){next={true,int16_t(data[2]),int16_t(data[4])};lastValidTouch=millis();}}
+    // ai-generated-end
     else {while(Wire.available())Wire.read();++touchErrors;}
     xSemaphoreGive(i2cMutex);
     }
   }
+  // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+  if(!next.pressed&&hold)next.pressed=true;
+  // ai-generated-end
   if(next.pressed&&!was)++touchPresses;
+  // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+  static TouchEvent lastQueued{};
+  int dx=next.x-lastQueued.x,dy=next.y-lastQueued.y;if(dx<0)dx=-dx;if(dy<0)dy=-dy;
+  bool moved=next.pressed&&dx+dy>=6;
+  // ai-generated-end
+  // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+  if((next.pressed!=was||moved)&&xQueueSend(touchQueue,&next,0)!=pdTRUE){TouchEvent old;xQueueReceive(touchQueue,&old,0);xQueueSend(touchQueue,&next,0);++inputDrops;}
+  if(next.pressed!=was||moved)lastQueued=next;
+  // ai-generated-end
   portENTER_CRITICAL(&inputMux);latestTouch=next;portEXIT_CRITICAL(&inputMux);
-  if(next.pressed!=was&&xQueueSend(touchQueue,&next,0)!=pdTRUE){TouchEvent old;xQueueReceive(touchQueue,&old,0);xQueueSend(touchQueue,&next,0);++inputDrops;}
   static bool raw=false,stable=false;static uint32_t changed=0;
   bool pressed=digitalRead(BTN_PIN)==LOW;uint32_t now=millis();
   if(pressed!=raw){raw=pressed;changed=now;}
@@ -51,6 +71,17 @@ static void readTouch(lv_indev_drv_t*,lv_indev_data_t* data){
   data->point.x=event.x;data->point.y=event.y;data->state=event.pressed?LV_INDEV_STATE_PR:LV_INDEV_STATE_REL;
   data->continue_reading=uxQueueMessagesWaiting(touchQueue)>0;
   if(!uiTouch(event.pressed,event.x,event.y))data->state=LV_INDEV_STATE_REL;
+  // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+  if(touchDevice){
+    auto& pointer=touchDevice->proc.types.pointer;
+    bool drag=pointer.scroll_obj!=nullptr;
+    if(drag){
+      auto* pressed=pointer.act_obj;
+      if(pressed&&lv_obj_is_valid(pressed))lv_obj_clear_state(pressed,LV_STATE_PRESSED);
+    }
+    if(data->state!=LV_INDEV_STATE_PR&&drag)lv_indev_wait_release(touchDevice);
+  }
+  // ai-generated-end
 }
 void boardBegin(){
   pinMode(BTN_PIN,INPUT_PULLUP);pinMode(XIAO_LCD_CS,OUTPUT);digitalWrite(XIAO_LCD_CS,HIGH);
@@ -76,7 +107,10 @@ void scr_lvgl_init(){
     lcd.endWrite();lv_disp_flush_ready(driver);
   };
   lv_disp_drv_register(&displayDriver);
-  static lv_indev_drv_t input;lv_indev_drv_init(&input);input.type=LV_INDEV_TYPE_POINTER;input.read_cb=readTouch;lv_indev_drv_register(&input);
+  // ai-generated-start: no rewrites. service: Cursor. family: Grok 4.7
+  static lv_indev_drv_t input;lv_indev_drv_init(&input);input.type=LV_INDEV_TYPE_POINTER;input.read_cb=readTouch;
+  input.scroll_limit=8;touchDevice=lv_indev_drv_register(&input);
+  // ai-generated-end
   taskReady=xTaskCreatePinnedToCore(inputTask,"xiao-input",3072,nullptr,2,nullptr,ARDUINO_RUNNING_CORE)==pdPASS;
   Serial.printf("BOARD XIAO GC9A01=240x240 CHSC6X=%u buffered=%u\n",touchReady.load(),taskReady);
 }

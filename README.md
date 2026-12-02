@@ -4,6 +4,13 @@
 
 Wi-Fi and Bluetooth detection, signal tracking, and logo watch faces for ESP32-S3 displays.
 
+## Building and Uploading
+### XIAO with Round Display
+- python -m platformio run -e xiao_round_esp32s3_plus -t upload
+### XIAO Plus w/ Round Display (Experimental; building for XIAO with Round Display recommended instead)
+- python -m platformio run -e xiao_round_esp32s3_plus -t upload
+##
+
 [![Open Web Flasher](https://img.shields.io/badge/OPEN_WEB_FLASHER-Install_Dragon_Detector-167c4b?style=for-the-badge)](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/)
 
 **[Open the web flasher →](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/)**
